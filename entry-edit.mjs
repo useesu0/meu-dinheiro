@@ -41,14 +41,15 @@ export function prepareAmountEdit(state,target,amount,scope='single'){
    const parts=s.events.filter(e=>e.purchaseId===p.id&&e.direction==='out'&&e.kind==='card').sort((a,b)=>a.id.localeCompare(b.id,undefined,{numeric:true}));
    if(p.split)for(const [i,part]of parts.entries())part.myAmount??=Math.floor(p.split.myAmount/p.installments)+(i<p.split.myAmount%p.installments?1:0);
    const e=s.events.find(e=>e.id===event.id);cashCorrection(s,e,delta);e.amount=amount;
-   if(p.split)e.myAmount=Math.round(amount*p.split.percent/100);
+   if(p.split){const other=event.amount-(event.myAmount??row.myAmount);if(p.split.mode==='amount'&&amount<other)throw new Error('O total desta parcela não pode ser menor que a parte fixa da outra pessoa.');e.myAmount=p.split.mode==='amount'?amount-other:Math.round(amount*p.split.percent/100);}
    p.amount+=delta;
    if(p.split){p.split.myAmount=parts.reduce((n,e)=>n+e.myAmount,0);p.split.otherAmount=p.amount-p.split.myAmount;}
   }else{
    if(['Pix','Dinheiro'].includes(p.payment))s.settings.balance-=delta;
    else if(['VR','VA'].includes(p.payment)&&s.settings.benefits[p.payment]!==null)s.settings.benefits[p.payment]-=delta;
-   p.amount=amount;if(p.split){p.split.myAmount=Math.round(amount*p.split.percent/100);p.split.otherAmount=amount-p.split.myAmount;}
+   p.amount=amount;if(p.split){if(p.split.mode==='amount'&&amount<p.split.otherAmount)throw new Error('O total não pode ser menor que a parte fixa da outra pessoa.');p.split.myAmount=p.split.mode==='amount'?amount-p.split.otherAmount:Math.round(amount*p.split.percent/100);p.split.otherAmount=amount-p.split.myAmount;}
   }
+  if(p.split?.mode==='amount')p.split.percent=p.split.myAmount/p.amount*100;
   updatePendingRefund(s,receipt,p.split?.otherAmount??p.amount);
  }else if(['source','source-projection'].includes(row.origin)&&event?.kind!=='fixed'){
   if(event){

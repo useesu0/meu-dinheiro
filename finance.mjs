@@ -147,6 +147,17 @@ export function agendaForMonth(state,month,status='open',person='Todos'){
     .map(e=>(e.itemPayments?.length||sourceIncludedAmount(state,e)>0)&&['planned','deferred'].includes(e.status)?{...e,amount:outstandingAmount(e,state),partialPaid:itemPaidTotal(e),alreadyIncluded:sourceIncludedAmount(state,e),fullAmount:e.amount}:e)
     .sort((a,b)=>(a.date||'0000').localeCompare(b.date||'0000'));
 }
+export function purchaseSplit(amount,input){
+ const person=String(input.person||'').trim().toUpperCase(),fixed=input.mode==='amount';
+ if(!person||person==='JEFFERSON'||person.length>80)throw new Error('Informe a outra pessoa da divisão.');
+ if(input.mode!==undefined&&!['amount','percent'].includes(input.mode))throw new Error('Escolha dividir por valor ou porcentagem.');
+ if(fixed){
+  const otherAmount=input.otherAmount;if(!Number.isSafeInteger(otherAmount)||otherAmount<0||otherAmount>amount)throw new Error('A parte da outra pessoa deve estar entre zero e o total da despesa.');
+  const myAmount=amount-otherAmount;return {person,mode:'amount',percent:myAmount/amount*100,myAmount,otherAmount};
+ }
+ const percent=Number(input.percent);if(!Number.isFinite(percent)||percent<0||percent>100)throw new Error('Confira pessoa e percentual da divisão.');
+ const myAmount=Math.round(amount*percent/100);return {person,percent,myAmount,otherAmount:amount-myAmount};
+}
 export function addPurchase(state,input){
   if(!Number.isSafeInteger(input.amount)||input.amount<=0)throw new Error('O valor deve ser maior que zero.');
   if(!input.description?.trim()||!/^\d{4}-\d{2}-\d{2}$/.test(input.date)||!paymentOptions(state).includes(input.payment))throw new Error('Confira descrição, data e pagamento. Cadastre um cartão ativo em Ajustes.');
@@ -159,10 +170,8 @@ export function addPurchase(state,input){
   if(state.purchases.some(p=>p.id===input.id))throw new Error('Este lançamento já foi salvo.');
   let split;
   if(input.split){
-    const person=String(input.split.person||'').trim().toUpperCase(),percent=Number(input.split.percent);
-    if(!person||person==='JEFFERSON'||person.length>80||!Number.isFinite(percent)||percent<0||percent>100)throw new Error('Confira pessoa e percentual da divisão.');
     if(['VR','VA'].includes(input.payment))throw new Error('Divisão não disponível para benefício.');
-    const myAmount=Math.round(input.amount*percent/100);split={person,percent,myAmount,otherAmount:input.amount-myAmount};
+    split=purchaseSplit(input.amount,input.split);
   }
   const s=clone(state),p={...input,...(split?{split}:{}),...(dueDate?{dueDate,billingDay:input.dueDate?Number(dueDate.slice(-2)):card.dueDay}:{}),person:split?'JEFFERSON':input.person||'JEFFERSON',installments:count,description:input.description.trim(),void:false};s.purchases.push(p);
   if(['VR','VA'].includes(p.payment)){if(s.settings.benefits[p.payment]!==null)s.settings.benefits[p.payment]-=p.amount;}

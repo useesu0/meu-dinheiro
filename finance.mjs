@@ -120,7 +120,7 @@ export function expensesForMonth(state,month,person='Todos',search=''){
   for(const p of state.purchases.filter(p=>!p.void)){
     if(isCard(p.payment)){
       const parts=state.events.filter(e=>e.purchaseId===p.id&&e.kind==='card'&&e.direction==='out').sort((a,b)=>a.id.localeCompare(b.id,undefined,{numeric:true}));
-      for(const [i,e] of parts.entries())if(e.status!=='void'&&e.date.startsWith(month))rows.push({...p,id:e.id,purchaseId:p.id,origin:'purchase',date:e.date,purchaseDate:p.date,amount:e.amount,part:i+1,parts:p.installments,status:e.status,paidDate:e.paidDate});
+      for(const [i,e] of parts.entries())if(e.status!=='void'&&e.date.startsWith(month))rows.push({...p,id:e.id,purchaseId:p.id,origin:'purchase',date:e.date,purchaseDate:p.date,amount:e.amount,installmentMyAmount:e.myAmount,part:i+1,parts:p.installments,status:e.status,paidDate:e.paidDate});
     }else if(p.date.startsWith(month))rows.push({...p,purchaseId:p.id,origin:'purchase'});
   }
   const expanded=rows.map(r=>{
@@ -133,7 +133,7 @@ export function expensesForMonth(state,month,person='Todos',search=''){
   }).filter(Boolean).flatMap(r=>{
     if(!r.split)return [r];
     const own=Math.floor(r.split.myAmount/(r.parts||1))+((r.part||1)<=r.split.myAmount%(r.parts||1)?1:0);
-    const myAmount=r.part?own:r.split.myAmount,otherAmount=r.amount-myAmount;
+    const myAmount=r.part?(r.installmentMyAmount??own):r.split.myAmount,otherAmount=r.amount-myAmount;
     const {originalAmount,...clean}=r;
     return [{...clean,person:'JEFFERSON',amount:myAmount},{...clean,person:r.split.person,amount:otherAmount}].filter(x=>x.amount>0);
   });
@@ -382,6 +382,7 @@ export function validateState(s){
   if(s.settings.suppressedRefunds!==undefined&&(!Array.isArray(s.settings.suppressedRefunds)||s.settings.suppressedRefunds.length>15000||new Set(s.settings.suppressedRefunds).size!==s.settings.suppressedRefunds.length||s.settings.suppressedRefunds.some(key=>typeof key!=='string'||!key||key.length>1000)))throw new Error('Exclusões de reembolsos inválidas.');
   if(s.settings.excludedSourceItems!==undefined&&(!Array.isArray(s.settings.excludedSourceItems)||s.settings.excludedSourceItems.length>15000||new Set(s.settings.excludedSourceItems).size!==s.settings.excludedSourceItems.length||s.settings.excludedSourceItems.some(id=>typeof id!=='string'||!/^projection-.+-\d{4}-(0[1-9]|1[0-2])$/.test(id))))throw new Error('Exclusões de parcelas inválidas.');
   for(const e of s.events){
+    if(e.myAmount!==undefined){cents(e.myAmount);if(!e.purchaseId||e.direction!=='out'||e.kind!=='card'||e.myAmount<0||e.myAmount>e.amount)throw new Error('Parte individual da parcela inválida.');}
     if(e.sourceItemAmounts!==undefined){if(e.source!=='source'||e.direction!=='out'||!e.sourceItemAmounts||typeof e.sourceItemAmounts!=='object'||Array.isArray(e.sourceItemAmounts)||Object.keys(e.sourceItemAmounts).length>10000)throw new Error('Valores de itens inválidos.');for(const amount of Object.values(e.sourceItemAmounts)){cents(amount);if(amount<=0)throw new Error('Valor do item inválido.');}}
   }
   if(s.settings.cards!==undefined){
